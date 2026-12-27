@@ -15,7 +15,7 @@ RES = "results" if A.instance == "chicago" else f"results_{A.instance}"
 I = pickle.load(open(f"data/processed/{A.instance}_instance.pkl", "rb"))
 od, opt, cdf = I["od"], I["options"].copy(), I["candidates"]
 name = dict(zip(cdf.zone, cdf.name)); V = cdf.zone.tolist()
-col = f"x_het_{A.scenario}"
+col = f"x_per_od_{A.scenario}"
 opt = opt[(opt.saving >= A.floor) & (opt[col] > 0)].reset_index(drop=True)
 DAYS = {"am": 250, "midday": 250, "pm": 250, "other": 250, "weekend": 115}
 HOURS = {"am": 3, "midday": 6, "pm": 3, "other": 12, "weekend": 24}    # 7-10, 10-16, 16-19, rest, full day

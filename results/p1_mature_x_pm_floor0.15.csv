@@ -1,4 +1,4 @@
-p,pax_het,pax_uni_net,VOH_pct,uni_forecast,jaccard,sec,sites_het,sites_uni
+p,pax_per_od,pax_pooled_net,VOH_pct,pooled_forecast,jaccard,sec,sites_per_od,sites_pooled
 1,0,0,0.0,0,1.0,0.0,Lincoln Square,Lincoln Square
 2,969,969,0.0,514,1.0,0.0,"O'Hare Airport, Loop","O'Hare Airport, Loop"
 3,1289,1289,-0.0,686,1.0,0.0,"O'Hare Airport, Loop, Lake View","O'Hare Airport, Loop, Lake View"

@@ -14,7 +14,7 @@ def network_values(opt, p):                               # yearly passengers of
     o = opt[opt.saving >= bd.FLOOR].sort_values("od_row")
     starts = np.flatnonzero(np.r_[True, o.od_row.to_numpy()[1:] != o.od_row.to_numpy()[:-1]])
     M = bd.SUBMASK[p]; open_ = M[:, o.ia.to_numpy()] & M[:, o.je.to_numpy()]
-    v = (o[f"x_het_{S}"] * o.D * o.period.map(bd.DAYS_YR)).to_numpy(np.float32)
+    v = (o[f"x_per_od_{S}"] * o.D * o.period.map(bd.DAYS_YR)).to_numpy(np.float32)
     return np.maximum.reduceat(open_ * v, starts, axis=1).sum(1)
 
 V, rows = {}, []

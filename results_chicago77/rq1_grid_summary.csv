@@ -1,4 +1,4 @@
-scenario,period,pax_p4,pax_p6,pax_p10,VOH_p4,VOH_p6,VOH_max,p_at_max,min_jaccard,uni_forecast_err_p6
+scenario,period,pax_p4,pax_p6,pax_p10,VOH_p4,VOH_p6,VOH_max,p_at_max,min_jaccard,pooled_forecast_err_p6
 launch,am,108,141,191,0.0,5.8,6.1,5,0.5,-29.3
 launch,midday,156,218,269,29.4,8.7,29.4,4,0.5,18.6
 launch,pm,402,515,597,4.5,-0.0,4.5,4,0.6,-54.8

@@ -1,4 +1,4 @@
-p,pax_het,pax_uni_net,VOH_pct,uni_forecast,jaccard,sec,sites_het,sites_uni
+p,pax_per_od,pax_pooled_net,VOH_pct,pooled_forecast,jaccard,sec,sites_per_od,sites_pooled
 1,0,0,0.0,0,1.0,0.0,Mount Greenwood,Mount Greenwood
 2,934,934,0.0,496,1.0,0.1,"O'Hare Airport, Near North Side","O'Hare Airport, Near North Side"
 3,1149,1148,0.1,611,0.5,0.1,"O'Hare Airport, Vertiport Chicago, Near North Side","O'Hare Airport, Near North Side, Uptown"

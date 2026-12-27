@@ -123,8 +123,8 @@ def share(sv, mu, sig):
 w = od.trips_per_day
 for s in cfg["scenarios"]:
     mu_bar, sig_bar = np.average(od[f"mu_{s}"], weights=w), np.average(od[f"sig_{s}"], weights=w)
-    opt[f"a_het_{s}"] = share(opt.saving, od.loc[opt.od_row, f"mu_{s}"].values, od.loc[opt.od_row, f"sig_{s}"].values)
-    opt[f"a_uni_{s}"] = share(opt.saving, mu_bar, sig_bar)
+    opt[f"a_per_od_{s}"] = share(opt.saving, od.loc[opt.od_row, f"mu_{s}"].values, od.loc[opt.od_row, f"sig_{s}"].values)
+    opt[f"a_pooled_{s}"] = share(opt.saving, mu_bar, sig_bar)
     od[f"mu_bar_{s}"], od[f"sig_bar_{s}"] = mu_bar, sig_bar
 
 # Summary
@@ -134,7 +134,7 @@ print(pd.DataFrame({"od_pairs": od.groupby("period").size(), "trips_per_day": od
 print("\nUpper bound on air-taxi passengers per day (all candidates open, best option per OD):")
 tab = {}
 for s in cfg["scenarios"]:
-    for kind in ["het", "uni"]:
+    for kind in ["per_od", "pooled"]:
         best = opt.groupby("od_row")[f"a_{kind}_{s}"].max()
         pax = (best * od.loc[best.index, "trips_per_day"]).groupby(od.loc[best.index, "period"]).sum()
         tab[f"{s}_{kind}"] = pax.round(0)
@@ -143,12 +143,12 @@ print("\nSpread of OD-specific mu (10th / 50th / 90th percentile) vs the uniform
 for s in cfg["scenarios"]:
     q10, q50, q90 = np.percentile(od[f"mu_{s}"], [10, 50, 90])
     print(f"  {s:12s} mu_od {q10:5.2f} / {q50:5.2f} / {q90:5.2f}   uniform mu = {od[f'mu_bar_{s}'].iloc[0]:5.2f}, sigma = {od[f'sig_bar_{s}'].iloc[0]:4.2f}")
-best = opt.loc[opt.groupby("od_row").a_het_adopter.idxmax()]
-best = best.assign(pax=best.a_het_adopter * od.loc[best.od_row, "trips_per_day"].values).nlargest(10, "pax")
+best = opt.loc[opt.groupby("od_row").a_per_od_adopter.idxmax()]
+best = best.assign(pax=best.a_per_od_adopter * od.loc[best.od_row, "trips_per_day"].values).nlargest(10, "pax")
 for c in ["o", "d", "i", "j"]:
     best[c] = best[c].map(zname)
 print("\nTop 10 OD x period by potential passengers, adopter scenario:")
-print(best[["period", "o", "d", "i", "j", "tau", "saving", "a_het_adopter", "pax"]].round(2).to_string(index=False))
+print(best[["period", "o", "d", "i", "j", "tau", "saving", "a_per_od_adopter", "pax"]].round(2).to_string(index=False))
 
 pickle.dump(dict(cfg=cfg, zones=ca.drop(columns="geometry"), candidates=cdf, od=od, options=opt, G=G, FKM=FKM),
             open(OUT / f"{TAG}_instance.pkl", "wb"))

@@ -24,7 +24,7 @@ S = plan("ROBUST")
 
 def hourly(t, hours):                                    # passengers per hour on each directed vertiport pair
     o = opt[(opt.period == t) & (opt.saving >= FLOOR) & opt.i.isin(S) & opt.j.isin(S)]
-    o = o.assign(v=o[f"x_het_{SC}"] * od.loc[o.od_row, "trips_per_day"].values / hours)
+    o = o.assign(v=o[f"x_per_od_{SC}"] * od.loc[o.od_row, "trips_per_day"].values / hours)
     o = o.loc[o.groupby("od_row").v.idxmax()]
     return o.groupby(["i", "j"]).v.sum()
 

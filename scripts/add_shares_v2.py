@@ -36,30 +36,30 @@ for s, sc in cfg["scenarios"].items():
     od[f"EX_{s}"], od[f"sdX_{s}"] = EX, sdX
     mu, sig = od[f"mu_{s}"].to_numpy(), od[f"sig_{s}"].to_numpy()
     mub = np.average(mu, weights=w); sigb = np.sqrt(np.average(sig**2 + mu**2, weights=w) - mub**2)
-    opt[f"a_het_{s}"] = dro(opt.saving.to_numpy(), mu[rows], sig[rows])
-    opt[f"a_uni_{s}"] = dro(opt.saving.to_numpy(), mub, sigb)
-    opt[f"x_het_{s}"] = exact(opt.saving.to_numpy(), EX[rows], sdX[rows], bmed)
+    opt[f"a_per_od_{s}"] = dro(opt.saving.to_numpy(), mu[rows], sig[rows])
+    opt[f"a_pooled_{s}"] = dro(opt.saving.to_numpy(), mub, sigb)
+    opt[f"x_per_od_{s}"] = exact(opt.saving.to_numpy(), EX[rows], sdX[rows], bmed)
     pooled = np.array([np.average(exact(np.full(len(EX), g), EX, sdX, bmed), weights=w) for g in grid])
-    opt[f"x_uni_{s}"] = np.interp(opt.saving.to_numpy(), grid, pooled)
+    opt[f"x_pooled_{s}"] = np.interp(opt.saving.to_numpy(), grid, pooled)
     od[f"mu_bar_{s}"], od[f"sig_bar_{s}"] = mub, sigb
     print(f"{s:12s} pooled mu = {mub:5.2f}, pooled sigma = {sigb:5.2f}; exact pooled share at saving 0.3 / 0.5: {np.interp(.3, grid, pooled):.3f} / {np.interp(.5, grid, pooled):.3f}")
 
 print("\nUpper bound passengers per day (all candidates open, best option per OD x period)")
-print("dro = paper's worst-case share, exact = lognormal VOT x normal trip conditions; het = OD-specific, uni = pooled")
+print("dro = paper's worst-case share, exact = lognormal VOT x normal trip conditions; per_od = OD-specific, pooled = average customer")
 for s in cfg["scenarios"]:
     tab = {}
-    for k in ["a_het", "a_uni", "x_het", "x_uni"]:
+    for k in ["a_per_od", "a_pooled", "x_per_od", "x_pooled"]:
         best = opt.groupby("od_row")[f"{k}_{s}"].max()
         tab[k.replace("a_", "dro_").replace("x_", "exact_")] = (best * od.loc[best.index, "trips_per_day"]).groupby(od.loc[best.index, "period"]).sum()
     t = pd.DataFrame(tab).fillna(0); t.loc["WEEKDAY total"] = t.drop("weekend", errors="ignore").sum()
     print(f"\n[{s}]"); print(t.round(0).to_string())
 
-best = opt.loc[opt.groupby("od_row").x_het_adopter.idxmax()]
-best = best.assign(pax=best.x_het_adopter * od.loc[best.od_row, "trips_per_day"].values).nlargest(15, "pax")
+best = opt.loc[opt.groupby("od_row").x_per_od_adopter.idxmax()]
+best = best.assign(pax=best.x_per_od_adopter * od.loc[best.od_row, "trips_per_day"].values).nlargest(15, "pax")
 for c in ["o", "d", "i", "j"]:
     best[c] = best[c].map(zn if c in "od" else cn)
 print("\nTop 15 OD x period, adopter, exact OD-specific share:")
-print(best[["period", "o", "d", "i", "j", "tau", "saving", "x_het_adopter", "x_uni_adopter", "pax"]].round(2).to_string(index=False))
+print(best[["period", "o", "d", "i", "j", "tau", "saving", "x_per_od_adopter", "x_pooled_adopter", "pax"]].round(2).to_string(index=False))
 I["od"], I["options"] = od, opt
 pickle.dump(I, open(F, "wb"))
 print("\nupdated", F)

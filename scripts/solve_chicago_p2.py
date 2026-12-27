@@ -16,7 +16,7 @@ RES = "results" if A.instance == "chicago" else f"results_{A.instance}"
 I = pickle.load(open(f"data/processed/{A.instance}_instance.pkl", "rb"))
 od, opt, cdf = I["od"], I["options"].copy(), I["candidates"]
 name = dict(zip(cdf.zone, cdf.name)); V = cdf.zone.tolist()
-col = f"x_het_{A.scenario}"                                   # OD-specific exact shares = truth
+col = f"x_per_od_{A.scenario}"                                   # OD-specific exact shares = truth
 opt = opt[(opt.saving >= A.floor) & (opt[col] > 0)].reset_index(drop=True)
 W = {"am": A.weekdays, "midday": A.weekdays, "pm": A.weekdays, "other": A.weekdays, "weekend": A.weekend_days}
 PER = list(W)

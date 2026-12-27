@@ -112,9 +112,9 @@ def build(df, hassle=None):
         prior = od.assign(sdX=sdX).groupby("period").sdX.median()
         n = od.n.to_numpy()
         sdX = np.maximum((n * sdX + SHRINK_N * od.period.map(prior).to_numpy()) / (n + SHRINK_N), SDX_FLOOR)
-        opt[f"x_het_{s}"] = exact(opt.saving.to_numpy(), EX[rr], sdX[rr], bmed)
+        opt[f"x_per_od_{s}"] = exact(opt.saving.to_numpy(), EX[rr], sdX[rr], bmed)
         pooled = np.array([np.average(exact(np.full(len(EX), g), EX, sdX, bmed), weights=w) for g in grid])
-        opt[f"x_uni_{s}"] = np.interp(opt.saving.to_numpy(), grid, pooled)
+        opt[f"x_pooled_{s}"] = np.interp(opt.saving.to_numpy(), grid, pooled)
     opt["D"] = od.trips_per_day.to_numpy()[rr]
     return od, opt
 
@@ -133,23 +133,23 @@ def analyse(opt):
         M = SUBMASK[p]; open_ = M[:, ia] & M[:, je]                         # networks x options
         V = {}
         for s in SCEN:
-            for k in ("het", "uni"):
+            for k in ("per_od", "pooled"):
                 v = (o[f"x_{k}_{s}"].to_numpy() * o.D.to_numpy() * yr).astype(np.float32)
                 best = np.maximum.reduceat(open_ * v, starts, axis=1)       # networks x OD rows
                 V[s, k] = np.stack([best[:, per == t].sum(1) for t in PER], axis=1)
         for s in SCEN:
-            Vh, Vu = V[s, "het"], V[s, "uni"]
-            tot = Vh.sum(1); r = tot.argmax(); best = tot[r]
+            V_per_od, V_pooled = V[s, "per_od"], V[s, "pooled"]
+            tot = V_per_od.sum(1); r = tot.argmax(); best = tot[r]
             row = dict(scenario=s, p=p, annual_k=best / 1e3, robust=tuple(cand[c] for c in SUBSETS[p][r]))
             for k, t in enumerate(PER):
-                a = Vh[:, k].argmax()
+                a = V_per_od[:, k].argmax()
                 row[f"regret_{t}"] = 100 * (best - tot[a]) / best if best else 0.0
                 row[f"plan_{t}"] = tuple(cand[c] for c in SUBSETS[p][a])
-                row[f"{t}_k"] = Vh[r, k] / 1e3
-            wk_h, wk_u = Vh[:, :4].sum(1), Vu[:, :4].sum(1)                 # weekday: VOH and forecast error
-            h, u = wk_h.argmax(), wk_u.argmax()
-            row["VOH_weekday"] = 100 * (wk_h[h] - wk_h[u]) / wk_h[h] if wk_h[h] else 0.0
-            row["fcst_err_weekday"] = 100 * (wk_u[u] - wk_h[u]) / wk_h[u] if wk_h[u] else 0.0
+                row[f"{t}_k"] = V_per_od[r, k] / 1e3
+            wk_per_od, wk_pooled = V_per_od[:, :4].sum(1), V_pooled[:, :4].sum(1)                 # weekday: VOH and forecast error
+            net_per_od, net_pooled = wk_per_od.argmax(), wk_pooled.argmax()
+            row["VOH_weekday"] = 100 * (wk_per_od[net_per_od] - wk_per_od[net_pooled]) / wk_per_od[net_per_od] if wk_per_od[net_per_od] else 0.0
+            row["fcst_err_weekday"] = 100 * (wk_pooled[net_pooled] - wk_per_od[net_pooled]) / wk_per_od[net_pooled] if wk_per_od[net_pooled] else 0.0
             rows.append(row)
     return rows
 

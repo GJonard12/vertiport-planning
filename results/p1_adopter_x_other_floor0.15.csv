@@ -1,0 +1,11 @@
+p,pax_per_od,pax_pooled_net,VOH_pct,pooled_forecast,jaccard,sec,sites_per_od,sites_pooled
+1,0,0,0.0,0,1.0,0.0,Lincoln Square,Lincoln Square
+2,22,22,0.0,9,1.0,0.0,"O'Hare Airport, Midway Airport","O'Hare Airport, Midway Airport"
+3,24,24,0.0,10,1.0,0.0,"O'Hare Airport, Midway Airport, Ashburn","O'Hare Airport, Midway Airport, Ashburn"
+4,24,24,0.1,11,0.6,0.0,"O'Hare Airport, Midway Airport, Lincoln Square, Ashburn","O'Hare Airport, Midway Airport, Lake View, Ashburn"
+5,24,24,0.1,12,0.67,0.0,"O'Hare Airport, Midway Airport, Lincoln Square, Avalon Park, Ashburn","O'Hare Airport, Midway Airport, Lake View, Avalon Park, Ashburn"
+6,24,24,0.1,12,0.71,0.0,"O'Hare Airport, Midway Airport, West Town, Lincoln Square, Avalon Park, Ashburn","O'Hare Airport, Midway Airport, Lake View, West Town, Avalon Park, Ashburn"
+7,24,24,0.0,12,1.0,0.0,"O'Hare Airport, Midway Airport, Lake View, West Town, Lincoln Square, Avalon Park, Ashburn","O'Hare Airport, Midway Airport, Lake View, West Town, Lincoln Square, Avalon Park, Ashburn"
+8,24,24,0.0,12,1.0,0.0,"O'Hare Airport, Midway Airport, Lake View, West Town, Lincoln Square, Avalon Park, Ashburn","O'Hare Airport, Midway Airport, Lake View, West Town, Lincoln Square, Avalon Park, Ashburn"
+9,24,24,0.0,12,1.0,0.0,"O'Hare Airport, Midway Airport, Lake View, West Town, Lincoln Square, Avalon Park, Ashburn","O'Hare Airport, Midway Airport, Lake View, West Town, Lincoln Square, Avalon Park, Ashburn"
+10,24,24,0.0,12,1.0,0.0,"O'Hare Airport, Midway Airport, Lake View, West Town, Lincoln Square, Avalon Park, Ashburn","O'Hare Airport, Midway Airport, Lake View, West Town, Lincoln Square, Avalon Park, Ashburn"

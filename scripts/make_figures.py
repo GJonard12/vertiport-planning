@@ -23,7 +23,7 @@ def flows(sites, periods=None):
     """Passengers per year on each vertiport pair when the network `sites` is open (best option per OD x period)."""
     o = opt[(opt.saving >= FLOOR) & opt.i.isin(sites) & opt.j.isin(sites)]
     if periods: o = o[o.period.isin(periods)]
-    o = o.assign(v=o[f"x_het_{SC}"] * od.loc[o.od_row, "trips_per_day"].values * o.period.map(DAYS).values)
+    o = o.assign(v=o[f"x_per_od_{SC}"] * od.loc[o.od_row, "trips_per_day"].values * o.period.map(DAYS).values)
     o = o.loc[o.groupby("od_row").v.idxmax()]
     o = o.assign(a=o[["i", "j"]].min(axis=1), b=o[["i", "j"]].max(axis=1))
     return o.groupby(["a", "b"]).v.sum().sort_values(ascending=False)
@@ -112,7 +112,7 @@ PERIODS = [("am", "AM"), ("midday", "midday"), ("pm", "PM"), ("weekend", "weeken
 SCS = [("launch", BLUE), ("adopter", ORANGE), ("mature", AQUA)]
 fig, axs = plt.subplots(1, 2, figsize=(11, 4))
 x = np.arange(len(PERIODS)); w = 0.26
-for ax, colname, ttl, yl in [(axs[0], "uni_forecast_err_p6", "Forecast error of the average-customer model (p = 6)",
+for ax, colname, ttl, yl in [(axs[0], "pooled_forecast_err_p6", "Forecast error of the average-customer model (p = 6)",
                               "predicted minus actual passengers (%)"),
                              (axs[1], "VOH_max", "Value of heterogeneity (VOH): network planned with the average",
                               "passengers lost (%, worst p)")]:
