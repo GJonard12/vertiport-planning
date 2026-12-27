@@ -55,11 +55,11 @@ for s in cfg["scenarios"]:
     print(f"\n[{s}]"); print(t.round(0).to_string())
 
 best = opt.loc[opt.groupby("od_row").x_per_od_adopter.idxmax()]
-best = best.assign(pax=best.x_per_od_adopter * od.loc[best.od_row, "trips_per_day"].values).nlargest(15, "pax")
+best = best.assign(passengers=best.x_per_od_adopter * od.loc[best.od_row, "trips_per_day"].values).nlargest(15, "passengers")
 for c in ["o", "d", "i", "j"]:
     best[c] = best[c].map(zn if c in "od" else cn)
 print("\nTop 15 OD x period, adopter, exact OD-specific share:")
-print(best[["period", "o", "d", "i", "j", "tau", "saving", "x_per_od_adopter", "x_pooled_adopter", "pax"]].round(2).to_string(index=False))
+print(best[["period", "o", "d", "i", "j", "tau", "saving", "x_per_od_adopter", "x_pooled_adopter", "passengers"]].round(2).to_string(index=False))
 I["od"], I["options"] = od, opt
 pickle.dump(I, open(F, "wb"))
 print("\nupdated", F)

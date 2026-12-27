@@ -1,4 +1,4 @@
-scenario,p,pax_k_per_yr,same_robust_net_%,regret_AM,regret_PM,regret_midday,midday<5%_%,VOH_wkday,fcst_err_wkday
+scenario,p,passengers_k_per_yr,same_robust_net_%,regret_AM,regret_PM,regret_midday,midday<5%_%,VOH_wkday,fcst_err_wkday
 launch,2," 90.4 [ 63.4, 118.9]",90,"  0.0 [  0.0,  54.5]","  0.0 [  0.0,   8.9]","  0.0 [  0.0,   9.8]",92,"  0.0 [  0.0,   0.0]","-30.2 [-41.1, -14.2]"
 launch,3,"126.1 [ 89.4, 166.4]",65,"  0.0 [  0.0,  11.2]","  6.6 [  0.0,   8.9]","  0.0 [  0.0,  11.7]",66,"  0.0 [  0.0,   7.9]","-20.6 [-35.6,  -6.7]"
 launch,4,"162.2 [119.4, 209.3]",63,"  3.7 [  0.0,  16.7]","  3.2 [  0.8,   9.5]","  0.0 [  0.0,   5.9]",90,"  3.1 [  0.0,   6.7]","-24.5 [-39.1, -11.8]"

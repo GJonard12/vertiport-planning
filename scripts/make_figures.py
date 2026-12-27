@@ -48,7 +48,7 @@ for z in S:
     ax.scatter(*pos[z], s=60 + 900 * thr[z] / max(thr.values()), color=BLUE, edgecolor="white", lw=2, zorder=4)
     name = cdf.set_index("zone").name[z]
     left = z in (76, 28)                                   # O'Hare and Vertiport Chicago labelled on the left
-    ax.annotate(f"{name}\n{thr[z]/1000:.0f}k pax/yr", pos[z], xytext=(-16 if left else 16, -10 if z == 28 else 0),
+    ax.annotate(f"{name}\n{thr[z]/1000:.0f}k passengers/yr", pos[z], xytext=(-16 if left else 16, -10 if z == 28 else 0),
                 textcoords="offset points", ha="right" if left else "left", va="center", fontsize=8.5, color=INK, zorder=5)
 ax.set_axis_off()
 ax.set_title("Robust 6-vertiport network, Chicago (adopter scenario)", loc="left", fontsize=12, color=INK, pad=42)
@@ -60,7 +60,7 @@ ax.legend(handles=[Line2D([], [], marker="o", ls="", color=BLUE, ms=9, label="se
                    Line2D([], [], color=BLUE, lw=4, alpha=0.75, label="air corridor")],
           loc="lower left", frameon=False, fontsize=9)
 fig.savefig("figures/fig1_network_map.png", dpi=200, bbox_inches="tight"); plt.close(fig)
-print("fig1:", [cdf.set_index("zone").name[z] for z in S], f"{F.sum()/1000:.0f}k pax/yr")
+print("fig1:", [cdf.set_index("zone").name[z] for z in S], f"{F.sum()/1000:.0f}k passengers/yr")
 
 # ---------- Figure 2: RQ2 regret of single-period plans, three scenarios ----------
 PLANS = [("am-only", "AM-peak plan", BLUE), ("pm-only", "PM-peak plan", ORANGE), ("midday-only", "Midday plan", AQUA)]
@@ -80,7 +80,7 @@ fig.tight_layout(); fig.savefig("figures/fig2_rq2_regret.png", dpi=200); plt.clo
 
 # ---------- Figure 3: capacity ----------
 C = pd.read_csv("results/p2cap_adopter_floor0.15.csv")
-QS = [(0, "no limit"), (200, "200 pax/h"), (100, "100 pax/h"), (50, "50 pax/h")]
+QS = [(0, "no limit"), (200, "200\npassengers/h"), (100, "100\npassengers/h"), (50, "50\npassengers/h")]
 fig, axs = plt.subplots(1, 2, figsize=(11, 4), gridspec_kw={"width_ratios": [1.3, 1]})
 ax = axs[0]
 x = np.arange(len(QS)); w = 0.26

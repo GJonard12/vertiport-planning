@@ -45,8 +45,8 @@ def solve(mu, c):
     m.setAttr("Obj", ys, [-c] * len(ys))
     m.optimize()
     built = sorted(name[i] for i in cand if y[i].X > 0.5)
-    pax = float(sum(w[k] * xs[k].X for k in range(len(xs))))
-    return built, pax
+    passengers = float(sum(w[k] * xs[k].X for k in range(len(xs))))
+    return built, passengers
 
 # 1. Calibrate c: number of vertiports at mu = 0.40 for a range of costs
 grid = np.arange(0.5, 60.5, 0.5)
@@ -68,9 +68,9 @@ else:
 # 2. Sweep mu with c fixed, compare with the paper
 rows, prev = [], set()
 for mu in [0.40, 0.39, 0.38, 0.37, 0.36, 0.35, 0.34, 0.33]:
-    built, pax = solve(mu, c_star)
+    built, passengers = solve(mu, c_star)
     b, pp = set(built), set(PAPER[mu])
-    rows.append(dict(mu=mu, n_ours=len(b), n_paper=len(pp), passengers=round(pax, 1),
+    rows.append(dict(mu=mu, n_ours=len(b), n_paper=len(pp), passengers=round(passengers, 1),
                      same_as_paper=len(b & pp),
                      added=", ".join(sorted(b - prev)) or "-",
                      removed=", ".join(sorted(prev - b)) or "-"))

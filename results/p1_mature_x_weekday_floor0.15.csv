@@ -1,4 +1,4 @@
-p,pax_per_od,pax_pooled_net,VOH_pct,pooled_forecast,jaccard,sec,sites_per_od,sites_pooled
+p,passengers_per_od,passengers_pooled_net,VOH_pct,pooled_forecast,jaccard,sec,sites_per_od,sites_pooled
 1,0,0,0.0,0,1.0,0.0,Lincoln Square,Lincoln Square
 2,2222,2222,0.0,1371,1.0,0.0,"O'Hare Airport, Near North Side","O'Hare Airport, Near North Side"
 3,3529,3529,0.0,2258,1.0,0.0,"O'Hare Airport, Near North Side, Loop","O'Hare Airport, Near North Side, Loop"

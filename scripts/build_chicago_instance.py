@@ -136,19 +136,19 @@ tab = {}
 for s in cfg["scenarios"]:
     for kind in ["per_od", "pooled"]:
         best = opt.groupby("od_row")[f"a_{kind}_{s}"].max()
-        pax = (best * od.loc[best.index, "trips_per_day"]).groupby(od.loc[best.index, "period"]).sum()
-        tab[f"{s}_{kind}"] = pax.round(0)
+        passengers = (best * od.loc[best.index, "trips_per_day"]).groupby(od.loc[best.index, "period"]).sum()
+        tab[f"{s}_{kind}"] = passengers.round(0)
 print(pd.DataFrame(tab).fillna(0).to_string())
 print("\nSpread of OD-specific mu (10th / 50th / 90th percentile) vs the uniform benchmark:")
 for s in cfg["scenarios"]:
     q10, q50, q90 = np.percentile(od[f"mu_{s}"], [10, 50, 90])
     print(f"  {s:12s} mu_od {q10:5.2f} / {q50:5.2f} / {q90:5.2f}   uniform mu = {od[f'mu_bar_{s}'].iloc[0]:5.2f}, sigma = {od[f'sig_bar_{s}'].iloc[0]:4.2f}")
 best = opt.loc[opt.groupby("od_row").a_per_od_adopter.idxmax()]
-best = best.assign(pax=best.a_per_od_adopter * od.loc[best.od_row, "trips_per_day"].values).nlargest(10, "pax")
+best = best.assign(passengers=best.a_per_od_adopter * od.loc[best.od_row, "trips_per_day"].values).nlargest(10, "passengers")
 for c in ["o", "d", "i", "j"]:
     best[c] = best[c].map(zname)
 print("\nTop 10 OD x period by potential passengers, adopter scenario:")
-print(best[["period", "o", "d", "i", "j", "tau", "saving", "a_per_od_adopter", "pax"]].round(2).to_string(index=False))
+print(best[["period", "o", "d", "i", "j", "tau", "saving", "a_per_od_adopter", "passengers"]].round(2).to_string(index=False))
 
 pickle.dump(dict(cfg=cfg, zones=ca.drop(columns="geometry"), candidates=cdf, od=od, options=opt, G=G, FKM=FKM),
             open(OUT / f"{TAG}_instance.pkl", "wb"))

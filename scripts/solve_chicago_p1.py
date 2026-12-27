@@ -1,11 +1,8 @@
 """
 Model P1: vertiport location for one period
-
-For each budget p, it solves the MILP twice:
-  - per OD: each OD pair has its own switching thresholds (mean mu_od, spread sigma_od). I treat this as the truth.
-  - pooled: every OD pair gets the pooled average-customer share (same average level, no heterogeneity).
-Then I check how many passengers the pooled network really carries under the per-OD shares.
-The gap is the value of heterogeneity (RQ1).
+For each maximum number of vertiports p, it solves the MILP twice:
+  - per OD: each OD pair has its own switching thresholds (mean mu_od, spread sigma_od)
+  - pooled: every OD pair gets the pooled average-customer share
 """
 import os
 import pickle
@@ -21,8 +18,8 @@ def evaluate(opt, sites, col):
     Each OD pair takes its best usable option. OD pairs with none stay on the ground.
     """
     usable = opt.i.isin(sites) & opt.j.isin(sites)
-    pax = opt.loc[usable, col] * opt.loc[usable, "D"]
-    best_per_od = pax.groupby(opt.loc[usable, "od_row"]).max()
+    passengers = opt.loc[usable, col] * opt.loc[usable, "D"]
+    best_per_od = passengers.groupby(opt.loc[usable, "od_row"]).max()
     return float(best_per_od.sum())
 
 
@@ -68,7 +65,7 @@ def run_p1(scenario="adopter", period="weekday", share="x", floor=0.15, pmax=10,
     period:   am, midday, pm, other, weekend, or weekday (the four weekday periods together)
     share:    "x" = exact share, "a" = the paper's DRO share
     floor:    minimum time saving for an option to be offered
-    pmax:     largest budget to try
+    pmax:     largest maximum number of vertiports to try
     instance: which instance pickle to load (chicago, chicago77, ...)
     """
     if instance == "chicago":
@@ -110,14 +107,14 @@ def run_p1(scenario="adopter", period="weekday", share="x", floor=0.15, pmax=10,
 
     rows = []
     for p in range(1, pmax + 1):
-        sites_per_od, pax_per_od, time_per_od = solve(opt, V, col_per_od, p)
-        sites_pooled, pax_pooled, time_pooled = solve(opt, V, col_pooled, p)
+        sites_per_od, passengers_per_od, time_per_od = solve(opt, V, col_per_od, p)
+        sites_pooled, passengers_pooled, time_pooled = solve(opt, V, col_pooled, p)
 
         # the pooled network, scored with the per-OD (true) shares
         truth_pooled = evaluate(opt, sites_pooled, col_per_od)
 
-        if pax_per_od > 0:
-            voh = round(100 * (pax_per_od - truth_pooled) / pax_per_od, 1)
+        if passengers_per_od > 0:
+            voh = round(100 * (passengers_per_od - truth_pooled) / passengers_per_od, 1)
         else:
             voh = 0                                     # p = 1: no pair of sites, no passengers
 
@@ -127,10 +124,10 @@ def run_p1(scenario="adopter", period="weekday", share="x", floor=0.15, pmax=10,
 
         rows.append({
             "p": p,
-            "pax_per_od": round(pax_per_od),
-            "pax_pooled_net": round(truth_pooled),
+            "passengers_per_od": round(passengers_per_od),
+            "passengers_pooled_net": round(truth_pooled),
             "VOH_pct": voh,
-            "pooled_forecast": round(pax_pooled),
+            "pooled_forecast": round(passengers_pooled),
             "jaccard": round(jaccard, 2),
             "sec": round(time_per_od + time_pooled, 1),
             "sites_per_od": ", ".join(site_name[i] for i in sites_per_od),
@@ -139,8 +136,8 @@ def run_p1(scenario="adopter", period="weekday", share="x", floor=0.15, pmax=10,
 
     R = pd.DataFrame(rows)
 
-    print("\npax_per_od = passengers/day of the best network under OD-specific shares (truth)")
-    print("pax_pooled_net = same truth, network chosen with pooled shares; VOH_pct = loss from planning with the average")
+    print("\npassengers_per_od = passengers/day of the best network under OD-specific shares (truth)")
+    print("passengers_pooled_net = same truth, network chosen with pooled shares; VOH_pct = loss from planning with the average")
     print("pooled_forecast = what the pooled model predicted for its own network\n")
     print(R.drop(columns=["sites_per_od", "sites_pooled"]).to_string(index=False))
 

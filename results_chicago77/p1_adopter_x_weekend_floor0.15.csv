@@ -1,4 +1,4 @@
-p,pax_per_od,pax_pooled_net,VOH_pct,pooled_forecast,jaccard,sec,sites_per_od,sites_pooled
+p,passengers_per_od,passengers_pooled_net,VOH_pct,pooled_forecast,jaccard,sec,sites_per_od,sites_pooled
 1,0,0,0.0,0,1.0,0.0,West Town,West Town
 2,82,66,18.9,99,0.33,0.1,"O'Hare Airport, Edgewater","O'Hare Airport, Hyde Park"
 3,148,148,0.0,159,1.0,0.0,"O'Hare Airport, Hyde Park, Edgewater","O'Hare Airport, Hyde Park, Edgewater"

@@ -1,4 +1,4 @@
-p,pax_per_od,pax_pooled_net,VOH_pct,pooled_forecast,jaccard,sec,sites_per_od,sites_pooled
+p,passengers_per_od,passengers_pooled_net,VOH_pct,pooled_forecast,jaccard,sec,sites_per_od,sites_pooled
 1,0,0,0.0,0,1.0,0.1,Rogers Park,Rogers Park
 2,361,361,0.0,252,1.0,0.1,"O'Hare Airport, Near North Side","O'Hare Airport, Near North Side"
 3,475,456,4.1,370,0.5,0.1,"O'Hare Airport, Near North Side, Lake View","O'Hare Airport, Near North Side, Loop"

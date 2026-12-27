@@ -29,7 +29,7 @@ for f in FLOORS:
         for h in HS:
             a = g[g.hassle == h]; r6 = a[a.p == 6].iloc[0]; band = a[a.p.between(4, 8)]
             jac = len(ref & set(r6.robust)) / len(ref | set(r6.robust))
-            print(f"  h={h:2d} min: pax p6 {r6.annual_k:6.0f}k | same p6 sites as h=0: {jac:4.2f} | worst peak regret "
+            print(f"  h={h:2d} min: passengers p6 {r6.annual_k:6.0f}k | same p6 sites as h=0: {jac:4.2f} | worst peak regret "
                   f"{band.peak_regret.max():4.1f}% | worst midday {band.regret_midday.max():4.1f}% | fcst err p6 {r6.fcst_err_weekday:5.1f}%")
         print("   p6 sites at h=15:", ", ".join(name[z] for z in g[(g.hassle == 15) & (g.p == 6)].robust.iloc[0]))
 

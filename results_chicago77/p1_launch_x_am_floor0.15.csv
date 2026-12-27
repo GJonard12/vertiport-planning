@@ -1,4 +1,4 @@
-p,pax_per_od,pax_pooled_net,VOH_pct,pooled_forecast,jaccard,sec,sites_per_od,sites_pooled
+p,passengers_per_od,passengers_pooled_net,VOH_pct,pooled_forecast,jaccard,sec,sites_per_od,sites_pooled
 1,0,0,0.0,0,1.0,0.0,Oakland,Oakland
 2,50,50,0.0,36,1.0,0.1,"O'Hare Airport, Near North Side","O'Hare Airport, Near North Side"
 3,81,77,4.4,63,0.5,0.0,"O'Hare Airport, Near North Side, Uptown","O'Hare Airport, Near North Side, Loop"

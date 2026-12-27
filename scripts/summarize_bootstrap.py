@@ -16,7 +16,7 @@ rows = []
 for (s, p), g in boot.groupby(["scenario", "p"], sort=False):
     b0 = base.loc[(s, p)]
     rows.append({"scenario": s, "p": p,
-                 "pax_k_per_yr": fmt(b0.annual_k, lo(g.annual_k), hi(g.annual_k)),
+                 "passengers_k_per_yr": fmt(b0.annual_k, lo(g.annual_k), hi(g.annual_k)),
                  "same_robust_net_%": round(100 * (g.robust == b0.robust).mean()),
                  "regret_AM": fmt(b0.regret_am, lo(g.regret_am), hi(g.regret_am)),
                  "regret_PM": fmt(b0.regret_pm, lo(g.regret_pm), hi(g.regret_pm)),

@@ -7,7 +7,7 @@ from matplotlib.animation import FuncAnimation, PillowWriter, FFMpegWriter
 
 INK, INK2, MUTED, SURF, BLUE, ORANGE = "#0b0b0b", "#52514e", "#8a8984", "#fcfcfb", "#2a78d6", "#eb6834"
 plt.rcParams.update({"font.family": "DejaVu Sans", "figure.facecolor": SURF, "axes.facecolor": SURF})
-SC, FLOOR, P, PAX_PER_DOT, FPS = "adopter", 0.15, 6, 4, 12
+SC, FLOOR, P, PASSENGERS_PER_DOT, FPS = "adopter", 0.15, 6, 4, 12
 PERIODS = [("am", "Weekday 7:00\u201310:00", "AM peak", 3, 250), ("midday", "Weekday 10:00\u201316:00", "Midday", 6, 250),
            ("pm", "Weekday 16:00\u201319:00", "PM peak", 3, 250), ("other", "Weekday 19:00\u20137:00", "Evening and night", 12, 250),
            ("weekend", "Saturday and Sunday", "Weekend", 24, 115)]
@@ -65,7 +65,7 @@ t_rate = fig.text(0.96, 0.895, "", fontsize=15, color=BLUE, ha="right", weight="
 fig.text(0.96, 0.868, "air-taxi passengers per hour", fontsize=9, color=INK2, ha="right")
 t_alt = fig.text(0.04, 0.122, "", fontsize=9, color=ORANGE, va="top", linespacing=1.4)
 fig.text(0.04, 0.02, f"Illustration of the model's period averages (demand spread evenly within each period), not a flight "
-         f"simulation.\nEach dot = about {PAX_PER_DOT} passengers per hour. Dot size of vertiports = passengers per hour "
+         f"simulation.\nEach dot = about {PASSENGERS_PER_DOT} passengers per hour. Dot size of vertiports = passengers per hour "
          "departing or arriving.", fontsize=7.5, color=MUTED)
 bar = fig.add_axes([0.04, 0.165, 0.92, 0.012]); bar.set_axis_off(); bar.set_xlim(0, len(PERIODS)); bar.set_ylim(0, 1)
 cells = [bar.add_patch(plt.Rectangle((k + 0.03, 0), 0.94, 1, color="#dddcd7")) for k in range(len(PERIODS))]
@@ -85,7 +85,7 @@ def draw(f):
     rate = (1 - w) * RATE[k] + w * RATE[k2]; thru = (1 - w) * THRU[k] + w * THRU[k2]
     pts = []
     for n, r in enumerate(rate):
-        m = int(round(r / PAX_PER_DOT))
+        m = int(round(r / PASSENGERS_PER_DOT))
         if m == 0: continue
         s = (phase0[n, :m] + f * SPEED[n]) % 1.0         # constant speed: long corridors take longer
         pts.append(seg[n, 0] + s[:, None] * (seg[n, 1] - seg[n, 0]))
