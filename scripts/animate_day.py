@@ -3,7 +3,8 @@ Illustration of the model's period averages, not a flight simulation.
 Writes figures/chicago_week.gif (and .mp4 if ffmpeg is available)."""
 import os, shutil, textwrap, pickle, numpy as np, pandas as pd, geopandas as gpd
 import matplotlib.pyplot as plt
-from matplotlib.animation import FuncAnimation, PillowWriter, FFMpegWriter
+from matplotlib.animation import FuncAnimation, FFMpegWriter
+from PIL import Image
 
 INK, INK2, MUTED, SURF, BLUE, ORANGE = "#0b0b0b", "#52514e", "#8a8984", "#fcfcfb", "#2a78d6", "#eb6834"
 plt.rcParams.update({"font.family": "DejaVu Sans", "figure.facecolor": SURF, "axes.facecolor": SURF})
@@ -44,7 +45,7 @@ def note(t):                                             # orange note: what a p
                          f"{', '.join(zname[z] for z in extra)} instead of {', '.join(zname[z] for z in dropped)}, "
                          f"and would lose {REG[t]:.0f}% of yearly passengers compared with the robust network.", 100)
 
-QUIET = "No moving dots: too few passengers. Roads are fast, so almost no trip saves 15% by flying."   # shown under 10 per hour
+QUIET = "Here each dot = 1 passenger per hour. Roads are fast, so almost no trip saves 15% by flying."   # shown under 10 per hour
 
 # frames per period: long enough to read the orange note, then look at the map
 HOLD = [round(FPS * (LOOK + len(note(t).split()) / WORDS_PER_SECOND)) for t, *_ in PERIODS]
@@ -99,9 +100,11 @@ def state(f):                                            # period index and blen
 def draw(f):
     k, k2, w = state(f)
     rate = (1 - w) * RATE[k] + w * RATE[k2]; thru = (1 - w) * THRU[k] + w * THRU[k2]
+    count = np.round(rate / PASSENGERS_PER_DOT).astype(int)      # dots on each corridor
+    if rate.sum() < 10:                                  # quiet period: one dot per passenger, on the busiest corridors
+        count[:] = 0; count[np.argsort(-rate)[:int(round(rate.sum()))]] = 1
     pts = []
-    for n, r in enumerate(rate):
-        m = int(round(r / PASSENGERS_PER_DOT))
+    for n, m in enumerate(count):
         if m == 0: continue
         s = (phase0[n, :m] + f * SPEED[n]) % 1.0         # constant speed: long corridors take longer
         pts.append(seg[n, 0] + s[:, None] * (seg[n, 1] - seg[n, 0]))
@@ -121,7 +124,14 @@ def draw(f):
 
 anim = FuncAnimation(fig, draw, frames=N, interval=1000 / FPS, blit=False)
 os.makedirs("figures", exist_ok=True)
-anim.save("figures/chicago_week.gif", writer=PillowWriter(fps=FPS)); print("saved figures/chicago_week.gif")
+def snap(f):                                             # frame f as an image
+    draw(f); fig.canvas.draw(); return Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3].copy())
+
+# GIF with one shared colour palette: unchanged pixels stay identical, so the file is much smaller
+mids = [np.asarray(snap(START[k] + HOLD[k] // 2)) for k in range(len(PERIODS))]
+palette = Image.fromarray(np.vstack(mids)).quantize(128)
+frames = [snap(f).quantize(palette=palette, dither=Image.Dither.NONE) for f in range(N)]
+frames[0].save("figures/chicago_week.gif", save_all=True, append_images=frames[1:], duration=1000 // FPS, loop=0); print("saved figures/chicago_week.gif")
 if shutil.which("ffmpeg"):
     anim.save("figures/chicago_week.mp4", writer=FFMpegWriter(fps=FPS, bitrate=2500), dpi=150)
     print("saved figures/chicago_week.mp4")
