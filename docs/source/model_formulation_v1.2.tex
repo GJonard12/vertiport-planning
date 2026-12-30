@@ -1,0 +1,584 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+
+\usepackage{amsmath,amssymb,mathtools,amsthm}
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage[expansion=false]{microtype}
+\definecolor{linkblue}{HTML}{1F3A68}
+\usepackage[colorlinks=true,linkcolor=linkblue,citecolor=linkblue,urlcolor=linkblue]{hyperref}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.5em}
+\captionsetup{font=small,labelfont=bf}
+\captionsetup[table]{position=top,skip=4pt}
+
+\newtheorem{proposition}{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\newcommand{\Z}{\mathcal{Z}}
+\newcommand{\V}{\mathcal{V}}
+\newcommand{\T}{\mathcal{T}}
+\newcommand{\K}{\mathcal{K}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Pbase}{P_{\text{base}}}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries Vertiport Planning in Chicago}\\[0.5em]
+{\large Mathematical model, working document v1.2\footnote{Version 1 was written before the Chicago runs. Version 1.1 matches the code and the reported results. Version 1.2 removes parts that the reported runs do not use and adds the main Chicago results.}}\\[0.6em]
+{\large Gabriel Jonard}
+\end{center}
+
+\begin{abstract}
+\noindent This document describes the optimization model of the project. The model builds on Wang, Jacquillat and Vaze (2022), ``Vertiport Planning for Urban Aerial Mobility: An Adaptive Discretization Approach,'' \emph{M\&SOM} 24(6):3215--3235. Their framework combines facility location with demand that depends on travel times. It also uses a distributionally robust demand function. Below, ``the paper'' refers to this article. This project uses a simplified version without the operations layer. It asks two questions.
+
+\noindent\textbf{RQ1:} What changes when switching thresholds are estimated for each origin--destination pair from observed rideshare fares and times, instead of being the same for all?
+
+\noindent\textbf{RQ2:} How robust is the network to demand at different times of day? What does a network planned for a single period lose over a year?
+\end{abstract}
+
+
+%=====================================================================
+\section{Overview}
+%=====================================================================
+
+The model has two layers. The \emph{precomputation} layer (Python) converts trip records into travel times and switching shares for every possible routing. All nonlinear relations are computed there. The \emph{optimization} layer is a mixed-integer linear program (MILP) solved with Gurobi. It chooses the vertiport sites and routes each origin--destination flow. All Chicago runs maximize the number of air-taxi passengers. Figure~\ref{fig:pipeline} shows the pipeline.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig/pipeline.pdf}
+\caption{From trip records to the network and the metrics of Section~\ref{sec:metrics}. $s$ is the time saving of an option, $a$ the share of travelers who switch, and $\mu_{od}$, $\sigma_{od}$ the mean and standard deviation of the required saving on OD pair $(o,d)$. VOH is the value of heterogeneity (Definition~\ref{def:voh}).}
+\label{fig:pipeline}
+\end{figure}
+
+Figure~\ref{fig:flow} shows the choice for one origin--destination (OD) pair in one period. Each traveler either stays on the ground (rideshare) or flies through an open vertiport pair $(i,j)$.
+
+\begin{figure}[h]
+\centering
+\includegraphics{fig/routing.pdf}
+\caption{Routing options for OD pair $(o,d)$ in period $t$. Black arrows are ground legs to and from vertiports. Grey arrows are flight legs. The dashed arrow shows the travelers who stay on the ground.}
+\label{fig:flow}
+\end{figure}
+
+%=====================================================================
+\section{Sets and indices}
+%=====================================================================
+
+Table~\ref{tab:sets} lists the sets. The index $t$ always means a period of the day. Times are written with a capital $T$.
+
+\begin{table}[!htbp]
+\centering
+\renewcommand{\arraystretch}{1.25}
+\caption{Sets and indices.}\label{tab:sets}
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+\textbf{Set} & \textbf{Index} & \textbf{Meaning} \\
+\midrule
+$\Z$ & $o,d$ & Zones: the 77 Chicago community areas. A trip starts in $o$ and ends in $d$ \\
+$\V\subseteq \Z$ & $i,j$ & Candidate sites for a vertiport. Main runs: 16 sites (O'Hare, Midway and Vertiport Chicago at their exact locations, five high-demand areas, eight areas with cluster centers of Volakakis and Mahmassani 2024). Robustness runs: all 77 areas \\
+$\T$ & $t$ & Periods $\{\text{am}, \text{mid}, \text{pm}, \text{oth}, \text{we}\}$: weekday 7--10, 10--16, 16--19, other weekday hours, and weekend \\
+$\mathcal{P}\subseteq\Z\times\Z$ & $(o,d)$ & OD pairs kept in each period: $o\neq d$, mean ground time of at least 20 minutes, at least one trip per day \\
+$\K^t_{od}\subseteq \V\times\V$ & $(i,j)$ & Useful vertiport pairs for $(o,d)$ in period $t$: travelers board at $i$ and land at $j$ (Section~\ref{sec:options}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%=====================================================================
+\section{Data and parameters}
+%=====================================================================
+
+\subsection{Observed in the Chicago rideshare data}
+The data are the Transportation Network Providers trips of the City of Chicago (Socrata dataset \texttt{6dvr-xwnh}). The main results use March 2026. The seasonal check uses July 2025 and January 2026. Trips are aggregated by pickup area, drop-off area and period, one day at a time. Shared trips are removed. Trips under 60 seconds or over 3 hours are removed. Trips without a fare or without an area are removed. Ground time is the field \texttt{trip\_seconds}. Its timestamps are rounded to 15 minutes. Ground price is \texttt{fare} + \texttt{additional\_charges}. Fares are rounded to \$2.50. Table~\ref{tab:obs} lists the observed quantities.
+
+\begin{table}[!htbp]
+\centering
+\renewcommand{\arraystretch}{1.25}
+\caption{Quantities observed in the data.}\label{tab:obs}
+\begin{tabularx}{\textwidth}{@{}l X l@{}}
+\toprule
+\textbf{Symbol} & \textbf{Meaning} & \textbf{Unit} \\
+\midrule
+$D^t_{od}$ & Number of rideshare trips from $o$ to $d$, per day of period type $t$ & trips/day \\
+$T^{g,t}_{od}$ & Average ground (rideshare) time from $o$ to $d$ in period $t$ & min \\
+$q_{k}$, $T_k$ & Price and ground time of one trip $k$ & \$, min \\
+$m^{(1..5),t}_{od}$ & Five averages over the trips of $(o,d,t)$, used to estimate switching thresholds (Section~\ref{sec:rq1}) & various \\
+$\ell_{od}$, $\ell_{ij}$ & Straight-line distance between two zone centers, or between two sites & km \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Assumed parameters}
+The assumed values come from public sources. Table~\ref{tab:par} gives each default, a plausible range, and the values actually tested.
+
+\begin{table}[!htbp]
+\centering
+\renewcommand{\arraystretch}{1.2}
+\caption{Assumed parameters. ``Via $h$'': this fixed time adds minutes to the air-taxi trip in the same way as $h$, so the tests of $h$ cover it (Section~\ref{sec:hassle-runs}).}\label{tab:par}
+\begin{tabularx}{\textwidth}{@{}l X c c c@{}}
+\toprule
+\textbf{Symbol} & \textbf{Meaning} & \textbf{Default} & \textbf{Plausible} & \textbf{Tested} \\
+\midrule
+$v$ & Cruise speed of the aircraft (240 km/h for NYC) & 200 km/h & 150--240 & no \\
+$T_{\text{oh}}$ & Fixed time per flight (boarding, takeoff, landing) & 10 min & 6--20 & via $h$ \\
+$\bar\delta$ & Wait for other passengers to fill the aircraft & 5 min & 2--10 & via $h$ \\
+$T_0$ & Ground time when the trip starts or ends in the vertiport's own zone & 5 min & 3--8 & no \\
+$h$ & Extra minutes for the hassle of changing vehicles & 0 min & 0--15 & 0, 5, 10, 15 \\
+$s_{\min}$ & Smallest time saving for which an option is offered & 0.15 & 0--0.15 & 0, 0.15 \\
+$T_{\max}$ & Longest allowed ground leg to or from a vertiport & 25 min & 15--30 & no \\
+$k$ & Number of nearest vertiports considered at each end of a trip & 3 & 3--8 & 3, 8 \\
+$\mu,\ \sigma$ & Switching thresholds that are the same for all travelers (NYC only) & 0.40, 0.20 & -- & $\mu$: 0.33--0.40 \\
+$\Pbase,\ r,\ b_0$ & Base fare, fare per mile, median value of time & Table~\ref{tab:scen} & -- & 4 scenarios \\
+$\mathrm{CV}_b$ & How much the value of time varies across travelers & 0.84 & 0.5--1.2 & no \\
+$w_t$ & Days per year of period type $t$ & 250 / 115 & -- & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Table~\ref{tab:scen} gives the four fare scenarios. Each scenario pairs a fare level with the travelers who would pay it.
+
+\begin{table}[!htbp]
+\centering
+\renewcommand{\arraystretch}{1.2}
+\caption{Fare and value-of-time scenarios (2024 dollars). The fare per mile applies to the straight-line OD distance. The value of time is lognormal, with median $b_0$ and $\mathrm{CV}_b = 0.84$.}\label{tab:scen}
+\begin{tabularx}{\textwidth}{@{}l c c c X@{}}
+\toprule
+\textbf{Scenario} & \textbf{$\Pbase$} & \textbf{$r$ (/mile)} & \textbf{$b_0$ (/hour)} & \textbf{Basis} \\
+\midrule
+Launch & \$15 & \$6.00 & \$62.00 & near-term fare estimates; airport and business travelers \\
+Launch, pessimistic & \$15 & \$12.00 & \$62.00 & current helicopter shuttle prices \\
+Adopter (main) & \$15 & \$3.50 & \$31.00 & operator targets; air-taxi survey of Boddupalli et al.\ (2024) \\
+Mature & \$15 & \$2.50 & \$20.10 & long-run fare estimates; USDOT personal local travel \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%=====================================================================
+\section{Precomputation}
+%=====================================================================
+
+\subsection{Ground and flight times}
+\textbf{Ground legs.} The ground time between zones $u$ and $v$ in period $t$ is
+\begin{equation}
+T^t_{uv} =
+\begin{cases}
+T_0 & \text{if } u=v,\\
+\text{observed average } T^{g,t}_{uv} & \text{if the pair has at least 2 trips per day},\\
+\alpha^t + \beta^t\, \ell_{uv} & \text{otherwise.}
+\end{cases}
+\end{equation}
+The line $\alpha^t + \beta^t\,\ell_{uv}$ is fitted on the pairs with at least 5 trips per day.
+
+\textbf{Flight legs.} The flight time from site $i$ to site $j$ is the distance divided by the speed, plus the fixed time per flight:
+\begin{equation}
+T^f_{ij} = \frac{60\,\ell_{ij}}{v} + T_{\text{oh}}.
+\end{equation}
+
+\subsection{Useful vertiport pairs}\label{sec:options}
+Let $N^{\text{acc},t}(o)$ be the $k$ sites closest to $o$ by ground time, with $T^t_{oi}\le T_{\max}$. Let $N^{\text{egr},t}(d)$ be the $k$ sites closest to $d$, with $T^t_{jd}\le T_{\max}$. A traveler can board at any site in the first set and land at any site in the second set:
+\begin{equation}
+\K^t_{od} = \bigl\{(i,j)\in N^{\text{acc},t}(o)\times N^{\text{egr},t}(d) \;:\; i\neq j \bigr\}.
+\end{equation}
+
+\subsection{Air-taxi trip time and time saving}\label{sec:time}
+The air-taxi trip has five parts: the ground leg to the vertiport, the pooling wait, the flight, the ground leg from the vertiport, and the transfer penalty. The trip time follows equation~(5) of the paper, but with a fixed pooling wait:
+\begin{align}
+\tau^t_{oijd} &= T^t_{oi} + \bar\delta + T^f_{ij} + T^t_{jd} + h, \\
+s^t_{oijd} &= 1 - \frac{\tau^t_{oijd}}{T^{g,t}_{od}}. \label{eq:saving}
+\end{align}
+The saving $s$ is the share of the ground time that the air taxi saves. For example, $s=0.3$ means the air taxi is 30\% faster than the rideshare.
+
+The transfer penalty $h$ is an extra cost for changing vehicles, written in minutes. The utility of Section~\ref{sec:demand} has no such cost, and neither do equations (19)--(20) of the paper. The paper's switching thresholds come from surveys, which include this cost implicitly. Switching thresholds from trip data do not include it. The default is $h=0$. Section~\ref{sec:hassle-runs} tests larger values.
+
+\subsection{Demand: the share of travelers who switch}\label{sec:demand}
+As in Section 4.4 of the paper, a traveler on $(o,d)$ compares two utilities: $V-P_{od}-b\,\tau$ for the air taxi and $V-q_{od}-b\,T^g_{od}$ for the ground. Here $V$ is the value of the trip, $P_{od}$ and $q_{od}$ are the two prices, and $b$ is the traveler's value of time. She flies if and only if
+\begin{equation}
+\tau \le (1-\theta)\,T^g_{od}
+\quad\Longleftrightarrow\quad
+\theta \le s,
+\qquad\text{where}\quad
+\theta = \frac{P_{od}-q_{od}}{b\,T^g_{od}}.
+\end{equation}
+$\theta$ is the \emph{required time saving}: the saving a traveler needs before flying is worth its extra price. It is the extra price, converted to minutes with $b$, and divided by the ground time. With times in minutes, $b$ is in dollars per minute.
+
+$\theta$ differs across travelers and trips. Its mean is $\mu$ and its standard deviation is $\sigma$. The share of travelers who fly is $\Pr(\theta\le s)$. We use two versions of this share. The first is the paper's distributionally robust (DRO) share. The second is an exact share under stated distributions. The exact share gives the main results.
+
+\textbf{DRO share (Proposition 1 of the paper).} Suppose only $\mu$ and $\sigma$ are known. The DRO share is the smallest share among all distributions with this mean and standard deviation. Cantelli's one-sided Chebyshev inequality gives it:
+\begin{equation}
+\inf_{F:\ \E_F\theta=\mu,\ \mathrm{Var}_F\theta=\sigma^2}\ \Pr_F(\theta\le s)
+=\begin{cases}
+\dfrac{(s-\mu)^2}{\sigma^2+(s-\mu)^2} & s\ge\mu,\\[2mm]
+0 & s<\mu.
+\end{cases}
+\end{equation}
+With $\tilde\tau = (s-\mu)/\sigma$, the paper's share is
+\begin{equation}\label{eq:share}
+a^t_{oijd} = \frac{\tilde\tau^2}{1+\tilde\tau^2}\ \ \text{if } \tilde\tau>0,\qquad a^t_{oijd}=0 \ \text{otherwise},\qquad \tilde\tau=\frac{s^t_{oijd}-\mu_{od}}{\sigma_{od}}.
+\end{equation}
+Figure~\ref{fig:scurve} plots this share. For NYC, $\mu_{od}=\mu$ and $\sigma_{od}=\sigma$ on all pairs. For Chicago, both are estimated from data (Section~\ref{sec:rq1}). The share is zero whenever $s\le\mu$. On most Chicago pairs $\mu_{od}>1$, so the DRO share predicts almost no demand. For this reason, the main results use the exact share. Both shares are computed before the optimization, so the model stays linear. In the paper, $\tau$ depends on pooling and detour decisions. The S-curve is therefore part of the model and requires adaptive discretization.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig/dro_share.pdf}
+\caption{The DRO share (\ref{eq:share}). (a) Nobody switches until the saving exceeds $\mu$. A larger $\sigma$ makes the curve less steep. (b) In standardized units the curve is first convex, then concave. 20\%, 50\% and 80\% of travelers switch at $\tilde\tau=0.5$, 1 and 2.}
+\label{fig:scurve}
+\end{figure}
+
+\textbf{Exact share (main results).} Let $X = (P_{od}-q)/T$ be the extra price per minute of ground time. Then $\theta = X/b$. A traveler chooses an option with saving $s$ if and only if $X\le s\,b$. We assume $X$ is normal on each OD pair, with the mean and standard deviation of Section~\ref{sec:rq1}. We assume $b$ is lognormal (median $b_0$, $\mathrm{CV}_b=0.84$) and independent of $X$. The share is then the probability $\Pr(X \le s\,b)$, averaged over the values of time $b$:
+\begin{equation}\label{eq:exact}
+a^{t}_{oijd} = \E_b\!\left[\Phi\!\left(\frac{s^t_{oijd}\,b - \E[X]}{\mathrm{sd}(X)}\right)\right].
+\end{equation}
+$\Phi$ is the standard normal distribution function. The average over $b$ is computed numerically with 24-point Gauss--Hermite quadrature. An option is offered only if $s^t_{oijd}\ge s_{\min}=0.15$. This excludes travelers who would switch only for price. This happens when surge pricing makes the ground fare higher than the air-taxi fare.
+
+\subsection{Air-taxi fare}\label{sec:fare}
+The fare is door to door and grows with the straight-line OD distance. The rate $r$ is per mile, and $0.621\,\ell_{od}$ converts kilometers to miles:
+\begin{equation}
+P_{od} = \Pbase + r \cdot 0.621\,\ell_{od}.
+\end{equation}
+
+%=====================================================================
+\section{Switching thresholds from trip data (RQ1)}\label{sec:rq1}
+%=====================================================================
+
+For one trip $k$ on $(o,d)$ in period $t$, with price $q_k$ and ground time $T_k$, the required time saving is
+\begin{equation}
+\theta_k = \frac{P_{od}-q_k}{b\,T_k}.
+\end{equation}
+We need the mean $\mu_{od}$ and the standard deviation $\sigma_{od}$ of $\theta$ on each OD pair.
+
+\textbf{Sufficient statistics.} Downloading every trip would be slow. Instead, the City's data server returns five averages per $(o,d,t)$:
+\begin{equation}
+m_1=\E\!\left[\tfrac{1}{T}\right],\quad
+m_2=\E\!\left[\tfrac{q}{T}\right],\quad
+m_3=\E\!\left[\tfrac{1}{T^2}\right],\quad
+m_4=\E\!\left[\tfrac{q}{T^2}\right],\quad
+m_5=\E\!\left[\tfrac{q^2}{T^2}\right].
+\end{equation}
+These five numbers are enough for any air-taxi fare. For the extra price per minute $X=(P_{od}-q)/T$, the first two moments are
+\begin{equation}
+\E[X] = P_{od}\,m_1 - m_2,\qquad \E[X^2] = P_{od}^2\,m_3 - 2P_{od}\,m_4 + m_5 .
+\end{equation}
+Assume $b$ is lognormal, with median $b_0$ and $\omega^2=\ln(1+\mathrm{CV}_b^2)$, and independent of the trip. Then $\E[1/b]=e^{\omega^2/2}/b_0$ and $\E[1/b^2]=e^{2\omega^2}/b_0^2$, so
+\begin{align}
+\mu_{od} &= \E[\theta] = \E[1/b]\,\E[X],\\
+\sigma^2_{od} &= \E[1/b^2]\,\E[X^2]-\mu_{od}^2 .
+\end{align}
+
+\textbf{Fare rounding.} Fares are rounded to the nearest \$2.50. This rounding adds noise to $X$ that travelers do not see. Assume the rounding error $\varepsilon$ is uniform on $[-1.25,1.25]$ and independent of $T$. It then adds $\mathrm{Var}(\varepsilon)\,m_3$ to $\mathrm{Var}(X)$. We remove it:
+\begin{equation}
+\mathrm{Var}^{\text{corr}}(X) = \E[X^2]-\E[X]^2 - \frac{2.5^2}{12}\,m_3,\qquad
+\sigma^{2,\text{corr}}_{od} = \sigma^2_{od} - \frac{2.5^2}{12}\,\E[1/b^2]\,m_3 .
+\end{equation}
+
+\textbf{Thin OD pairs.} Some OD pairs have few trips ($n_{od}$ in the month). Their standard deviation is noisy. For them, $\mathrm{sd}(X)$ is moved toward $\eta_t$, the median of $\mathrm{sd}(X)$ over all OD pairs of period $t$:
+\begin{equation}
+\widehat{\mathrm{sd}}(X) = \frac{n_{od}\,\mathrm{sd}(X) + 30\,\eta_t}{n_{od}+30}.
+\end{equation}
+The minimum is \$0.01 per minute. This is a simple shrinkage rule, in the spirit of Efron and Morris (1975). The weight 30 is our choice.
+
+\textbf{Uniform benchmark (the ``average customer'').} The benchmark keeps the same travelers but removes the OD-specific information. For the exact share, every OD pair receives the trip-weighted mixture of all OD distributions:
+\begin{equation}
+a^{\text{unif}}(s) = \frac{\sum_{od} D_{od}\, a^{\text{exact}}_{od}(s)}{\sum_{od} D_{od}} .
+\end{equation}
+For the DRO share, the pooled mean is $\bar\mu=\sum_{od}D_{od}\mu_{od}/\sum_{od}D_{od}$. By the law of total variance, the pooled variance is $\bar\sigma^2=\sum_{od}D_{od}(\sigma^2_{od}+\mu^2_{od})/\sum_{od}D_{od}-\bar\mu^2$. Both models then have the same average level. They differ only in heterogeneity.
+
+\textbf{Scenarios.} Realistic fares give $\theta>1$ on many OD pairs. Results are therefore reported for the scenarios of Table~\ref{tab:scen}, not for one fare.
+
+%=====================================================================
+\section{Decision variables}
+%=====================================================================
+
+The model makes two kinds of decisions: where to build, and how to route travelers.
+\begin{align*}
+y_i &= \begin{cases}1 & \text{if a vertiport is built in zone } i,\\ 0 & \text{otherwise,}\end{cases}
+&& i\in\V,\\[2mm]
+x^t_{oijd} &= \text{share of the travelers from } o \text{ to } d \text{ in period } t\\
+&\phantom{=}\ \text{ that is sent through vertiports } i \text{ then } j,
+&& (o,d)\in\mathcal{P},\ (i,j)\in\K^t_{od},\ t\in\T.
+\end{align*}
+Option $(o,i,j,d)$ then carries $D^t_{od}\,a^t_{oijd}\,x^t_{oijd}$ air-taxi passengers per day in period $t$. Of the $D^t_{od}$ travelers, the share $x$ is offered the option, and the share $a$ of them accepts it.
+
+%=====================================================================
+\section{Optimization models}
+%=====================================================================
+
+\subsection{Model P0: NYC validation (Table 4 of the paper)}
+The objective is passengers minus a cost $\gamma$ per vertiport:
+\begin{align}
+\max\quad & \sum_{(o,d)\in\mathcal{P}}\ \sum_{(i,j)\in\K_{od}} D_{od}\,a_{oijd}\,x_{oijd}\;-\;\gamma\sum_{i\in\V} y_i \label{p0:obj}\\
+\text{s.t.}\quad
+& \sum_{(i,j)\in\K_{od}} x_{oijd}\le 1 && \forall (o,d)\in\mathcal{P}, \label{p0:assign}\\
+& \sum_{j:(i,j)\in\K_{od}} x_{oijd}\le y_i && \forall (o,d)\in\mathcal{P},\ i\in\V, \label{p0:dep}\\
+& \sum_{i:(i,j)\in\K_{od}} x_{oijd}\le y_j && \forall (o,d)\in\mathcal{P},\ j\in\V, \label{p0:arr}\\
+& y_i\in\{0,1\},\quad 0\le x_{oijd}\le 1 && \forall\, i,\ (o,i,j,d).
+\end{align}
+P0 has one period, so the index $t$ is dropped. $\gamma$ is measured in passengers. It is calibrated so that $\mu=0.40$ gives the paper's three vertiports. $\mu$ is then reduced from 0.40 to 0.33 with $\gamma$ fixed (Appendix~\ref{app:nyc}).
+
+\subsection{Model P1: one period (Chicago)}
+As in P0, the period index $t$ is dropped. P1 replaces the cost per vertiport with a budget of $p$ vertiports, so the objective counts passengers only. Table~\ref{tab:cons} explains each constraint.
+\begin{align}
+\max\quad & \sum_{(o,d)\in\mathcal{P}}\ \sum_{(i,j)\in\K_{od}} D_{od}\,a_{oijd}\,x_{oijd} \label{p1:obj}\\
+\text{s.t.}\quad
+& \sum_{(i,j)\in\K_{od}} x_{oijd}\le 1 && \forall (o,d)\in\mathcal{P}, \label{p1:assign}\\
+& \sum_{j:(i,j)\in\K_{od}} x_{oijd}\le y_i && \forall (o,d)\in\mathcal{P},\ i\in\V, \label{p1:dep}\\
+& \sum_{i:(i,j)\in\K_{od}} x_{oijd}\le y_j && \forall (o,d)\in\mathcal{P},\ j\in\V, \label{p1:arr}\\
+& \sum_{i\in\V} y_i \le p, && \label{p1:budget}\\
+& \frac{1}{H}\sum_{(o,d)\in\mathcal{P}}\ \sum_{(i',j')\in\K_{od}:\ i\in\{i',j'\}} D_{od}\,a_{oi'j'd}\,x_{oi'j'd} \;\le\; Q\,y_i && \forall i\in\V, \label{p1:cap}\\
+& y_i\in\{0,1\},\quad 0\le x_{oijd}\le 1 && \forall\, i,\ (o,i,j,d).
+\end{align}
+
+\begin{table}[!htbp]
+\centering
+\renewcommand{\arraystretch}{1.15}
+\caption{Meaning of the constraints of Model P1.}\label{tab:cons}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Constraint} & \textbf{Meaning} \\
+\midrule
+(\ref{p1:assign}) Assignment & The shares of an OD pair add up to at most 1. The rest stays on the ground \\
+(\ref{p1:dep}) Departure link & Travelers can only board at a vertiport that is built \\
+(\ref{p1:arr}) Arrival link & Travelers can only land at a vertiport that is built \\
+(\ref{p1:budget}) Budget & At most $p$ vertiports are built. The P1 runs use $p=1,\dots,10$ \\
+(\ref{p1:cap}) Capacity & At site $i$, departing plus arriving passengers per hour are at most $Q$. $H$ is the length of the period in hours. Optional (Section~\ref{sec:cap}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Model P2: one network for all periods (RQ2)}
+P2 chooses one network $y$ for all periods. The routing $x^t$ can change from one period to the next:
+\begin{align}
+\max\quad & \sum_{t\in\T} w_t \sum_{(o,d)\in\mathcal{P}}\ \sum_{(i,j)\in\K^t_{od}} D^t_{od}\,a^t_{oijd}\,x^t_{oijd} \label{p2:obj}\\
+\text{s.t.}\quad
+& \sum_{(i,j)\in\K^t_{od}} x^t_{oijd}\le 1 && \forall (o,d)\in\mathcal{P},\ t\in\T,\\
+& \sum_{j} x^t_{oijd}\le y_i,\qquad \sum_{i} x^t_{oijd}\le y_j && \forall (o,d)\in\mathcal{P},\ i,j\in\V,\ t\in\T,\\
+& \sum_{i\in\V} y_i \le p,\\
+& y_i\in\{0,1\},\quad 0\le x^t_{oijd}\le 1 && \forall\, i,\ (o,i,j,d),\ t\in\T.
+\end{align}
+$w_t$ is the number of days per year of period type $t$, so the objective is yearly passengers. Figure~\ref{fig:multi} shows the structure. The capacity constraint (\ref{p1:cap}) can be added for each period (Section~\ref{sec:cap}).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig/periods.pdf}
+\caption{Structure of Model P2 and comparison with single-period plans.}
+\label{fig:multi}
+\end{figure}
+
+\subsection{Vertiport capacity}\label{sec:cap}
+In P2, constraint (\ref{p1:cap}) is applied in every period. The period lengths are $H_t$ = 3, 6, 3, 12 and 24 hours (AM, midday, PM, other weekday hours, weekend). Demand is spread evenly within each period. Capacity takes the values $Q\in\{\infty, 200, 100, 50\}$ passengers per hour (departing plus arriving). These values of $Q$ are illustrative.
+
+%=====================================================================
+\section{Model properties}
+%=====================================================================
+
+\begin{proposition}[The routing is integral for a fixed network]\label{prop:integral}
+For any fixed $y\in\{0,1\}^{\V}$, Model P1 without capacity has an optimal solution in which each OD pair uses at most one vertiport pair, with $x_{oijd}\in\{0,1\}$. The optimal routing sends OD pair $(o,d)$ through
+\[
+(i^*,j^*) \in \arg\max\bigl\{a_{oijd} : (i,j)\in\K_{od},\ y_i=y_j=1\bigr\}
+\]
+if that maximum is positive, and keeps it on the ground otherwise.
+\end{proposition}
+\begin{proof}[Sketch]
+With $y$ fixed, the problem separates by OD pair. If $y_i=0$ or $y_j=0$, the linking constraints force $x_{oijd}=0$. Otherwise, the assignment constraint already implies them. The remaining set $\{x\ge0:\sum x\le 1\}$ is a simplex. A linear objective reaches its maximum at a vertex of this set: all zeros or one option at 1.
+\end{proof}
+
+\begin{remark}
+Proposition~\ref{prop:integral} gives the value of a network in closed form:
+\[
+\Pi(y) = \sum_{(o,d)} D_{od}\,\max\Bigl\{0,\ \max_{(i,j)\in\K_{od}:\,y_i=y_j=1} a_{oijd}\Bigr\}.
+\]
+In words, each OD pair uses its best open option, if it has one. With this formula, any network can be evaluated quickly under any demand model. The metrics of Section~\ref{sec:metrics} need this.
+\end{remark}
+
+\begin{proposition}[Strength of the linking constraints]
+The aggregated linking constraint $\sum_{j} x_{oijd}\le y_i$ implies $x_{oijd}\le y_i$ for every $j$. The reverse is not true. The formulation is therefore at least as tight as the classical ``strong'' facility-location formulation.
+\end{proposition}
+
+\textbf{Structure and size.} In P1, each customer (OD pair) needs \emph{two} open facilities. This makes P1 closer to hub location (Campbell 1994; Alumur and Kara 2008) than to uncapacitated facility location (Cornu\'ejols, Nemhauser and Wolsey 1990). The main Chicago instance has 16 binaries and 2{,}289 options over all periods ($s\ge0$). Of these, 617 weekday options have $s\ge0.15$. The largest robustness instance has 77 binaries and about 36{,}000 options. Gurobi solves each instance in seconds.
+
+%=====================================================================
+\section{Evaluation metrics}\label{sec:metrics}
+%=====================================================================
+
+Let $\Pi^{\text{het}}(y)$ be the value of network $y$ when each OD pair has its own switching thresholds. Let $\Pi^{\text{unif}}(y)$ be its value under the uniform benchmark of Section~\ref{sec:rq1}. In both cases the routing is optimal (Proposition~\ref{prop:integral}).
+
+\begin{definition}[Value of heterogeneity, RQ1]\label{def:voh}
+Let $y^{\text{het}}$ be optimal with OD-specific shares. Let $y^{\text{unif}}$ be optimal with the pooled shares of Section~\ref{sec:rq1}. We take the OD-specific model as the truth:
+\[
+\mathrm{VOH} = \Pi^{\text{het}}(y^{\text{het}}) - \Pi^{\text{het}}(y^{\text{unif}}) \;\ge 0,
+\qquad
+\mathrm{VOH}\% = \frac{\mathrm{VOH}}{\Pi^{\text{het}}(y^{\text{het}})}.
+\]
+VOH is the loss from planning with one average switching threshold.
+\end{definition}
+
+\begin{definition}[Forecast error of the average-customer model, RQ1]\label{def:fe}
+Take the network $y^{\text{unif}}$. The forecast error FE is the relative gap between what the pooled model predicts and what the OD-specific model gives:
+$\mathrm{FE} = \bigl(\Pi^{\text{unif}}(y^{\text{unif}}) - \Pi^{\text{het}}(y^{\text{unif}})\bigr)/\Pi^{\text{het}}(y^{\text{unif}})$. A negative value means the pooled model predicts too few passengers.
+\end{definition}
+
+\begin{definition}[Regret of a single-period plan, RQ2]\label{def:regret}
+Let $y^R$ solve P2. Let $y^*_{t'}$ solve P1 with the demand of period $t'$ only. Both use the same budget $p$. The regret of planning for $t'$ is the share of yearly passengers lost:
+\[
+\mathrm{Reg}(t') = 1-\frac{\sum_t w_t\,\Pi_t(y^*_{t'})}{\sum_t w_t\,\Pi_t(y^R)}\ \ge 0 .
+\]
+$\Pi_t(y)$ is the value of network $y$ in period $t$. With capacity, it is computed by re-solving the routing with $y$ fixed.
+\end{definition}
+
+\textbf{Network similarity.} We compare two networks with site sets $A$ and $A'$ in two ways. The first is the Jaccard index $|A\cap A'|/|A\cup A'|$: the share of sites they have in common. The second is, for each site in $A'$, the distance to the nearest site in $A$. We use both to compare with the paper and with Volakakis and Mahmassani (2024).
+
+%=====================================================================
+\section{Robustness checks}\label{sec:robust}
+%=====================================================================
+
+\subsection{Exact evaluation of all networks}\label{sec:enum}
+Without capacity, Proposition~\ref{prop:integral} gives the value of every network in closed form. With 16 candidates and $p\le 8$, there are 39{,}186 networks. All of them are evaluated directly. This reproduces the Gurobi solutions of P1 and P2 exactly. It also makes the checks below fast, because no solver is needed.
+
+\subsection{Day-level bootstrap}
+The bootstrap measures how much the results depend on which days were observed (Efron and Tibshirani 1993). The 22 weekdays and 9 weekend days of March 2026 are resampled with replacement 200 times. Weekdays and weekend days are resampled separately. Days are resampled, not trips, because trips on the same day share traffic conditions. For each resample, demand, ground times, options and shares are recomputed. Every network is then evaluated again. Reported intervals are the 5th and 95th percentiles. They measure sampling variation in March-like conditions. They do not measure uncertainty in the assumed parameters.
+
+\subsection{Seasonal check}
+The same pipeline is applied to July 2025 and January 2026. For each $p$, the network planned for one month is evaluated on the other two. An all-season network maximizes the sum of the three monthly values. Each monthly value is divided by its own optimum, so all months have equal weight.
+
+\subsection{Transfer penalty}\label{sec:hassle-runs}
+The penalty $h$ of Section~\ref{sec:time} takes the values 0, 5, 10 and 15 minutes, each with $s_{\min}=0.15$ and $s_{\min}=0$. Flight overhead and pooling wait also add fixed minutes to $\tau$. Cruise speed has a similar effect. These tests therefore cover them too.
+
+%=====================================================================
+\section{Main Chicago results}\label{sec:results}
+%=====================================================================
+
+All results use March 2026, 16 candidate sites and the exact share. The main case is the adopter scenario with $p=6$.
+
+\textbf{Network.} The best six sites are O'Hare, Midway, Near North Side, Loop, Lake View and Vertiport Chicago. They are the same in the launch, adopter and mature scenarios. In the adopter scenario, they carry about 799{,}000 passengers per year (90\% bootstrap interval: 627{,}000 to 943{,}000). About 83\% of these passengers fly to or from O'Hare. The same six sites are chosen in 98\% of the bootstrap resamples.
+
+\textbf{RQ1.} Planning with the average customer barely changes the sites: it loses at most 3.1\% of weekday passengers. But it predicts 35 to 42\% too few weekday passengers (Table~\ref{tab:results}).
+
+\textbf{RQ2.} A network planned for one rush hour can lose up to 27\% of yearly passengers. In March, the midday plan stays within 4\% of the robust network. This is not reliable: in January, the midday plan loses 34\% with six sites. The network should therefore be planned across all periods.
+
+\begin{table}[!htbp]
+\centering
+\renewcommand{\arraystretch}{1.2}
+\caption{Main results by scenario. The last three columns give the largest regret over $p=4$ to 8.}\label{tab:results}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}l r r r r r@{}}
+\toprule
+& \textbf{Passengers per} & \textbf{Forecast error,} & \multicolumn{3}{c@{}}{\textbf{Largest regret}} \\
+\cmidrule(l){4-6}
+\textbf{Scenario} & \textbf{year ($p=6$)} & \textbf{weekday ($p=6$)} & \textbf{AM plan} & \textbf{PM plan} & \textbf{Midday plan} \\
+\midrule
+Launch & 230{,}000 & $-35\%$ & 21.0\% & 3.2\% & 3.6\% \\
+Adopter (main) & 799{,}000 & $-42\%$ & 16.3\% & 21.9\% & 2.0\% \\
+Mature & 1{,}385{,}000 & $-39\%$ & 10.8\% & 27.0\% & 1.5\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Limits.} Passenger numbers depend strongly on the assumptions. A transfer penalty of 5 minutes cuts them by about 60\%, and 15 minutes by about 90\%. The choice of the core sites is more reliable than the number of passengers.
+
+%=====================================================================
+\section{Relation to the original model}
+%=====================================================================
+
+Table~\ref{tab:rel} compares this model with the paper. The two extensions of this project are in bold.
+
+\begin{table}[!htbp]
+\centering
+\renewcommand{\arraystretch}{1.25}
+\caption{Comparison with Wang, Jacquillat and Vaze (2022).}\label{tab:rel}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Component} & \textbf{Wang, Jacquillat and Vaze (2022)} & \textbf{This project} \\
+\midrule
+Objective & profit & passengers \\
+Vertiport decisions & location and capacity level $z_{ih}$, fleet $\Gamma$ & location $y_i$ (capacity optional) \\
+Matching & $y_{oijd}$ binary, $\pi_{oijd}$ fractions & $x^t_{oijd}$ (integral at optimum) \\
+Pooling wait & endogenous, $\delta_{ij}\ge (n-1)/\chi_{ij}$ (second-order cone) & fixed $\bar\delta$ \\
+Detours, reliability & endogenous (queueing network) & not modeled \\
+Fleet, repositioning, charging & modeled & not modeled \\
+Demand function & DRO or multinomial logit S-curve, inside the model & exact share (main) and DRO S-curve (comparison), both precomputed; optional transfer penalty $h$ \\
+Switching thresholds & uniform $\mu$ (0.40), $\sigma$ & \textbf{uniform and OD-specific, from fares (RQ1)} \\
+Time of day & one demand snapshot (morning commute) & \textbf{five periods, robust network (RQ2)} \\
+Solution method & adaptive discretization & MILP, Gurobi \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The simplified model is close to the paper's ``exogenous operations'' benchmark. A natural extension is to make the pooling wait endogenous again. Wang et al.\ (2022, Lemma 1) show how to write it as a second-order cone constraint.
+
+\clearpage
+%=====================================================================
+\section{Runs reported}
+%=====================================================================
+
+Table~\ref{tab:runs} lists the runs behind the reported results.
+
+\begin{table}[!htbp]
+\centering
+\renewcommand{\arraystretch}{1.2}
+\caption{Runs reported. ``Enumeration'' means the exact evaluation of Section~\ref{sec:enum}.}\label{tab:runs}
+\begin{tabularx}{\textwidth}{@{}l X l@{}}
+\toprule
+\textbf{Run} & \textbf{Content} & \textbf{Model} \\
+\midrule
+V1 & NYC validation: $\mu$ reduced from 0.40 to 0.33 with a calibrated cost $\gamma$ per vertiport (Appendix~\ref{app:nyc}) & P0 \\
+C1 & RQ1: OD-specific vs pooled shares, four fare scenarios, five periods and weekday, $p=1,\dots,10$; 16 sites and all 77 areas ($k=3$ and $k=8$) & P1 \\
+C2 & RQ2: robust network vs single-period networks, three scenarios, $p=2,\dots,8$; 16 sites and 77 areas & P2, P1 \\
+C3 & Capacity $Q\in\{\infty,200,100,50\}$, adopter scenario & P2 \\
+C4 & Day-level bootstrap, 200 resamples, three scenarios & enumeration \\
+C5 & Transfer penalty $h\in\{0,5,10,15\}$, $s_{\min}\in\{0.15,0\}$ & enumeration \\
+C6 & Seasonal check: July 2025, January 2026, March 2026 & enumeration \\
+\midrule
+\multicolumn{3}{@{}p{\textwidth}@{}}{\emph{Not yet run:} spread of the value of time ($\mathrm{CV}_b$ from 0.5 to 1.2); March 2019 comparison; endogenous pooling.} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section*{References}
+\begin{list}{}{\leftmargin=1.5em\itemindent=-1.5em\itemsep=2pt\parsep=0pt}\small
+\item Alumur, S., and B. Y. Kara (2008). Network hub location problems: The state of the art. \emph{European Journal of Operational Research} 190(1):1--21.
+\item Boddupalli, S.-S., L. A. Garrow, B. J. German, and J. P. Newman (2024). Mode choice modeling for an electric vertical takeoff and landing (eVTOL) air taxi commuting service. \emph{Transportation Research Part A: Policy and Practice} 181:104000.
+\item Campbell, J. F. (1994). Integer programming formulations of discrete hub location problems. \emph{European Journal of Operational Research} 72(2):387--405.
+\item Cornu\'ejols, G., G. L. Nemhauser, and L. A. Wolsey (1990). The uncapacitated facility location problem. In P. B. Mirchandani and R. L. Francis (eds.), \emph{Discrete Location Theory}. Wiley, New York.
+\item Efron, B., and C. Morris (1975). Data analysis using Stein's estimator and its generalizations. \emph{Journal of the American Statistical Association} 70(350):311--319.
+\item Efron, B., and R. J. Tibshirani (1993). \emph{An Introduction to the Bootstrap}. Chapman \& Hall, New York.
+\item Volakakis, V., and H. S. Mahmassani (2024). Vertiport infrastructure location optimization for equitable access to urban air mobility. \emph{Infrastructures} 9(12):239.
+\item Wang, K., A. Jacquillat, and V. Vaze (2022). Vertiport planning for urban aerial mobility: An adaptive discretization approach. \emph{Manufacturing \& Service Operations Management} 24(6):3215--3235.
+\end{list}
+
+\clearpage
+\appendix
+%=====================================================================
+\section{NYC validation results (Model P0)}\label{app:nyc}
+%=====================================================================
+
+The data are NYC yellow taxi trips of March 2019, weekdays 7--10 am. Demand is multiplied by 2, as in the paper. There are 26 candidate zones. Other values: $v=240$ km/h, $T_{\text{oh}}=10$, $\bar\delta=5$, $\sigma=0.20$, and $\gamma=36.75$ passengers. Any $\gamma$ between 32 and 41.5 gives 3 vertiports at $\mu=0.40$. Table~\ref{tab:nyc} gives the results.
+
+\begin{table}[!htbp]
+\centering
+\renewcommand{\arraystretch}{1.15}
+\caption{NYC validation: number of sites as $\mu$ decreases, compared with Table 4 of the paper.}\label{tab:nyc}
+\begin{tabular}{@{}c c c r >{\raggedright\arraybackslash}p{7.4cm}@{}}
+\toprule
+$\mu$ & \textbf{Sites (ours)} & \textbf{Sites (paper)} & \textbf{Passengers} & \textbf{Change in our network} \\
+\midrule
+0.40 & 3 & 3 & 125.6 & JFK, Times Sq/Theatre District, Gramercy \\
+0.39 & 3 & 3 & 136.6 & -- \\
+0.38 & 4 & 3 & 187.0 & + Upper East Side North \\
+0.37 & 4 & 4 & 201.9 & -- \\
+0.36 & 6 & 4 & 290.3 & + Kips Bay, LaGuardia, TriBeCa; $-$ Gramercy \\
+0.35 & 6 & 7 & 316.9 & -- \\
+0.34 & 7 & 9 & 382.8 & + Gramercy, Midtown Center; $-$ Kips Bay \\
+0.33 & 7 & 10 & 416.7 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The number of vertiports follows the paper closely. Most site differences are adjacent zones, for example Times Sq and Clinton East. The model puts the LaGuardia-area vertiport at the airport. The paper puts it in Astoria for operational reasons: shorter flights, higher reliability and shorter detours (Section 7.1.1 of the paper). This difference shows the effect of the operations layer, which this model does not include.
+
+\end{document}

@@ -62,7 +62,7 @@ Flight overhead and pooling wait were not varied on their own. Each adds a few f
 | Uncertainty | Day-level bootstrap: the 22 weekdays and 9 weekend days are resampled with replacement 200 times. For each resample, demand, ground times, options and shares are rebuilt. Every network with 2 to 8 sites is then evaluated exactly, by enumeration (Proposition 1). On the original month, this gives the same results as Gurobi. |
 | Metrics | Value of heterogeneity: passengers lost when the network is planned with one average switching threshold. Regret: yearly passengers lost by a network planned for one period. Jaccard similarity: the share of sites two networks have in common. |
 
-The full mathematical model is in [`docs/model_formulation_v1.1.pdf`](docs/model_formulation_v1.1.pdf). Version 1.1 updates the first version (19 October 2026). It adds the exact share, the minimum time saving, the capacity constraint, the transfer penalty and the robustness checks.
+The full mathematical model and the main results are in [`docs/model_formulation_v1.2.pdf`](docs/model_formulation_v1.2.pdf). The LaTeX source is in `docs/source/`.
 
 **Validation on New York.** We use the paper's uniform switching thresholds and yellow-taxi data from March 2019. The simple model reproduces how the network grows in the paper's Table 4. As the required time saving falls from 0.40 to 0.33, it builds 3 to 7 vertiports, versus 3 to 10 in the paper. It also picks the paper's JFK site exactly.
 
