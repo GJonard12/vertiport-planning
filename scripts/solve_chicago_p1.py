@@ -157,7 +157,7 @@ if __name__ == "__main__":
     scenarios = [
         "launch",
         "adopter",
-        # "mature",
+        "mature",
     ]
     periods = ["am", "midday", "pm", "other", "weekend", "weekday"]
     shares  = ["x"]            # add "a" to also run the DRO share

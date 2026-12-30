@@ -75,15 +75,18 @@ conda activate vertiport
 python scripts/pull_chicago_daily.py 2026-03            # Chicago trips, one day at a time (resumable)
 python scripts/build_chicago_instance.py                 # zones, candidates, ground times, options
 python scripts/add_shares_v2.py                          # OD-specific and pooled switching shares
-python scripts/solve_chicago_p1.py --scenario adopter --period weekday     # RQ1, one run
-python scripts/solve_chicago_p2.py --scenario adopter                      # RQ2, robust vs single-period
+python scripts/solve_chicago_p1.py                       # RQ1, all scenarios and periods (lists at the bottom of the file)
+python scripts/summarize_p1.py                           # RQ1 summary table, used by Figure 4
+for s in launch adopter mature; do python scripts/solve_chicago_p2.py --scenario $s; done   # RQ2, robust vs single-period
 python scripts/solve_chicago_p2cap.py                    # RQ2 with vertiport capacity
 python scripts/bootstrap_days.py 200 && python scripts/summarize_bootstrap.py   # uncertainty (about 20 min, no solver needed)
+python scripts/pull_chicago_daily.py 2025-07 && python scripts/pull_chicago_daily.py 2026-01   # two more months for the seasonal check
+python scripts/compare_months.py 2025-07 2026-01 2026-03   # seasonal check
 python scripts/hassle_sensitivity.py                     # transfer penalty h = 0, 5, 10, 15 min (about 1 min)
 python scripts/make_figures.py && python scripts/animate_day.py
 ```
 
-Robustness runs: run `python scripts/build_chicago_instance.py config/chicago77k8.yaml`. Then pass `chicago77k8` to `add_shares_v2.py`, and `--instance chicago77k8` to the solvers. The community-area boundaries come from the City of Chicago data portal (*Boundaries - Community Areas*). They are saved as `data/raw/chicago/community_areas.geojson`. Raw and processed data are not tracked in git.
+Robustness runs: run `python scripts/build_chicago_instance.py config/chicago77k8.yaml`. Then pass `chicago77k8` to `add_shares_v2.py`, and `--instance chicago77k8` to `solve_chicago_p2.py`. For P1, call `run_p1(instance="chicago77k8")` at the bottom of `solve_chicago_p1.py`. The community-area boundaries come from the City of Chicago data portal (*Boundaries - Community Areas*). They are saved as `data/raw/chicago/community_areas.geojson`. Raw and processed data are not tracked in git.
 
 ## Repository structure
 
