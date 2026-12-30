@@ -7,11 +7,12 @@ from matplotlib.animation import FuncAnimation, PillowWriter, FFMpegWriter
 
 INK, INK2, MUTED, SURF, BLUE, ORANGE = "#0b0b0b", "#52514e", "#8a8984", "#fcfcfb", "#2a78d6", "#eb6834"
 plt.rcParams.update({"font.family": "DejaVu Sans", "figure.facecolor": SURF, "axes.facecolor": SURF})
-SC, FLOOR, P, PASSENGERS_PER_DOT, FPS = "adopter", 0.15, 6, 4, 12
+SC, FLOOR, P, PASSENGERS_PER_DOT, FPS = "adopter", 0.15, 6, 4, 10
 PERIODS = [("am", "Weekday 7:00\u201310:00", "AM peak", 3, 250), ("midday", "Weekday 10:00\u201316:00", "Midday", 6, 250),
            ("pm", "Weekday 16:00\u201319:00", "PM peak", 3, 250), ("other", "Weekday 19:00\u20137:00", "Evening and night", 12, 250),
            ("weekend", "Saturday and Sunday", "Weekend", 24, 115)]
-HOLD, BLEND = 40, 10                                    # frames per period, frames of transition
+BLEND = 10                                               # frames of transition between periods
+WORDS_PER_SECOND, LOOK = 200 / 60, 3                     # normal reading speed (200 words/min), seconds to look at the map
 
 I = pickle.load(open("data/processed/chicago_instance.pkl", "rb"))
 od, opt, cdf = I["od"], I["options"], I["candidates"]
@@ -34,6 +35,21 @@ THRU = np.array([[sum(RATE[k, n] for n, pr in enumerate(pairs) if z in pr) for z
 REG = {t: P2[(P2.plan == f"{t}-only") & (P2.p == P)].regret_pct.iloc[0] for t, *_ in PERIODS}
 ALT = {t: plan(f"{t}-only") for t, *_ in PERIODS}
 print("passengers per hour by period:", dict(zip([p[0] for p in PERIODS], RATE.sum(1).round(0))))
+
+def note(t):                                             # orange note: what a plan for this period alone would change
+    extra = [z for z in ALT[t] if z not in S]; dropped = [z for z in S if z not in ALT[t]]
+    if not (extra or dropped):
+        return f"A network planned for this period alone is the same as the robust network\n(loss {REG[t]:.0f}% of yearly passengers)."
+    return textwrap.fill(f"Orange rings: a network planned for this period alone would build "
+                         f"{', '.join(zname[z] for z in extra)} instead of {', '.join(zname[z] for z in dropped)}, "
+                         f"and would lose {REG[t]:.0f}% of yearly passengers compared with the robust network.", 100)
+
+QUIET = "No moving dots: too few passengers. Roads are fast, so almost no trip saves 15% by flying."   # shown under 10 per hour
+
+# frames per period: long enough to read the orange note, then look at the map
+HOLD = [round(FPS * (LOOK + len(note(t).split()) / WORDS_PER_SECOND)) for t, *_ in PERIODS]
+START = np.concatenate([[0], np.cumsum(HOLD)])           # first frame of each period
+print("seconds per period:", {p[0]: h / FPS for p, h in zip(PERIODS, HOLD)}, "total:", START[-1] / FPS)
 
 # ---------- drawing ----------
 fig = plt.figure(figsize=(7.2, 8.4), dpi=100)
@@ -71,13 +87,13 @@ bar = fig.add_axes([0.04, 0.165, 0.92, 0.012]); bar.set_axis_off(); bar.set_xlim
 cells = [bar.add_patch(plt.Rectangle((k + 0.03, 0), 0.94, 1, color="#dddcd7")) for k in range(len(PERIODS))]
 for k, p in enumerate(PERIODS): bar.text(k + 0.5, -1.4, p[2], ha="center", va="top", fontsize=7.5, color=INK2)
 
-N = len(PERIODS) * HOLD
+N = int(START[-1])
 rng = np.random.default_rng(0)
 phase0 = rng.random((len(pairs), 200))
 seg = np.array([[pos[i], pos[j]] for i, j in pairs])     # pairs x 2 x 2
 LEN = np.hypot(*(seg[:, 1] - seg[:, 0]).T); SPEED = 1 / (30 * LEN / np.median(LEN))   # same speed on every corridor
 def state(f):                                            # period index and blend weight toward the next period
-    k, r = divmod(f, HOLD); w = max(0, (r - (HOLD - BLEND)) / BLEND)
+    k = int(np.searchsorted(START, f, side="right")) - 1; w = max(0, (f - (START[k + 1] - BLEND)) / BLEND)
     return k, (k + 1) % len(PERIODS), w
 
 def draw(f):
@@ -95,16 +111,11 @@ def draw(f):
         gap = np.sqrt(sz) / 2 + 4; lab.xyann = (-gap if z in (76, 28) else gap, -9 if z == 28 else 0)
     t, sub, name, h, d = PERIODS[k if w < 0.5 else k2]
     t_title.set_text(name); t_rate.set_text(f"{rate.sum():.0f}")
-    t_sub.set_text(sub); t_note.set_text("Roads are fast, so almost no trip saves 15% by flying." if rate.sum() < 10 else "")
-    extra = [z for z in ALT[t] if z not in S]; dropped = [z for z in S if z not in ALT[t]]
+    t_sub.set_text(sub); t_note.set_text(QUIET if rate.sum() < 10 else "")
+    extra = [z for z in ALT[t] if z not in S]
     alt.set_offsets(np.array([pos[z] for z in extra]) if extra else np.empty((0, 2)))
     for lab, z in zip(alt_lab, others_named): lab.set_text(zname[z] if z in extra else "")
-    if extra or dropped:
-        t_alt.set_text(textwrap.fill(f"Orange rings: a network planned for this period alone would build "
-                       f"{', '.join(zname[z] for z in extra)} instead of {', '.join(zname[z] for z in dropped)}, "
-                       f"and would lose {REG[t]:.0f}% of yearly passengers compared with the robust network.", 100))
-    else:
-        t_alt.set_text(f"A network planned for this period alone is the same as the robust network\n(loss {REG[t]:.0f}% of yearly passengers).")
+    t_alt.set_text(note(t))
     for c, cell in enumerate(cells): cell.set_color(BLUE if c == (k if w < 0.5 else k2) else "#dddcd7")
     return [dots, hubs, alt, t_title, t_sub, t_rate, t_alt, *alt_lab, *hub_lab, *cells, t_note]
 
@@ -117,4 +128,4 @@ if shutil.which("ffmpeg"):
 else:
     print("ffmpeg not found: skipped the .mp4 (install with: conda install -c conda-forge ffmpeg)")
 for k in range(len(PERIODS)):                            # one still per period, for checking and for the write-up
-    draw(k * HOLD + HOLD // 2); fig.savefig(f"figures/week_frame_{PERIODS[k][0]}.png", dpi=100)
+    draw(START[k] + HOLD[k] // 2); fig.savefig(f"figures/week_frame_{PERIODS[k][0]}.png", dpi=100)
